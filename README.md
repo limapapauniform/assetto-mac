@@ -1,6 +1,9 @@
-# assetto-mac
+# São Paulo
 
-Motor gráfico próprio, em Metal, para o mapa São Paulo: Shutoko Paulista no Mac. Projeto pessoal e em teste.
+Dirija no mapa São Paulo: Shutoko Paulista no Mac, em Metal, sem Windows no meio. Projeto pessoal.
 
-Nada do Assetto Corsa nem do mapa está aqui: o mapa se baixa em [lleonardos/AC-Sao-Paulo](https://github.com/lleonardos/AC-Sao-Paulo).
-Usa os leitores de arquivo do [rustyAC](https://github.com/thesupersupersigma/rustyAC) e o [ds5-native](https://github.com/iamkaf/ds5-native), ambos MIT/Apache-2.0.
+- Física: a do Assetto Corsa, na versão em Rust do [rustyAC](https://github.com/thesupersupersigma/rustyAC) (GPL-3.0).
+- Mapa, trânsito e radares: [AC-Sao-Paulo](https://github.com/lleonardos/AC-Sao-Paulo), de Lorenzo Leonardos, lido da cópia que você baixou.
+- DualSense: [ds5-native](https://github.com/iamkaf/ds5-native) (MIT/Apache-2.0).
+
+Nada do Assetto Corsa nem do mapa está neste repositório. Licença deste código: GPL-3.0.
