@@ -94,11 +94,14 @@ impl ApplicationHandler for App{
   let mut at=Window::default_attributes().with_title("São Paulo").with_inner_size(winit::dpi::LogicalSize::new(self.a.n("largura",1440.),self.a.n("altura",900.)));if !self.a.tem("janela"){at=at.with_fullscreen(Some(Fullscreen::Borderless(None)))}let win=Arc::new(el.create_window(at).unwrap());win.set_cursor_visible(false);
   let inst=Instance::new(InstanceDescriptor::new_without_display_handle());let surf=inst.create_surface(win.clone()).unwrap();let(ad,d,q)=sp::device(&inst,Some(&surf));let sz=win.inner_size();let cap=surf.get_capabilities(&ad);let fmt=[TextureFormat::Bgra8Unorm,TextureFormat::Rgba8Unorm].into_iter().find(|f|cap.formats.contains(f)).unwrap_or(cap.formats[0]);
   let mut cfg=surf.get_default_config(&ad,sz.width.max(1),sz.height.max(1)).unwrap();cfg.format=fmt;cfg.view_formats=vec![];cfg.present_mode=if auto_teste&&cap.present_modes.contains(&PresentMode::Immediate){PresentMode::Immediate}else{PresentMode::Fifo};cfg.desired_maximum_frame_latency=2;surf.configure(&d,&cfg);
+  let et=|m:&str|if auto_teste{eprintln!("[{:.1}s] {m}",self.t0.elapsed().as_secs_f32())};et("janela pronta");
   let near=std::env::var("SP_PERTO").ok().and_then(|x|x.parse().ok()).map(|r:f32|(self.resgate.unwrap().0,r));let skip=self.a.n("textura",0.)as u32;
   let sc=match sp::scene::load(&d,&q,&self.mapa,near,skip){Ok(s)=>s,Err(e)=>{aviso(&format!("Não consegui ler o mapa: {e}"));el.exit();return}};
+  et("mapa lido");
   let skin=self.a.s("pele").map(PathBuf::from);let nome=self.carro.file_name().unwrap().to_string_lossy().to_string();let mut kn=self.carro.join(format!("{nome}.kn5"));if let Ok(i)=rustyac_physics::data::ini::IniReader::load(&self.dados.join("lods.ini")){let f=i.get_string("LOD_0","FILE");if !f.is_empty()&&self.carro.join(&f).exists(){kn=self.carro.join(f)}}
   let carro=match abrir(&d,&q,&kn,skin.as_deref(),&[],&self.luzes){Ok(c)=>c,Err(e)=>{aviso(&format!("Não consegui abrir o modelo do carro {nome}: {e}"));el.exit();return}};
-  let nivel=self.a.n("transito",3.)as usize;let mut r=sp::Renderer::new(d.clone(),q.clone(),sc,fmt);r.set_adapter(ad);r.hour=self.a.n("hora",16.5);
+  et("carro lido");let nivel=self.a.n("transito",3.)as usize;let mut r=sp::Renderer::new(d.clone(),q.clone(),sc,fmt);r.set_adapter(ad);r.hour=self.a.n("hora",16.5);
+  et("motor pronto");
   let lugar=self.resgate.take().unwrap();let meio=(carro.lim.1-carro.lim.0)*0.5;let meio=vec3(meio.x.clamp(0.4,1.4)*0.94,meio.y,meio.z.clamp(0.8,7.));
   self.linhas.push(comeca_fisica(Partida{carro:self.dados.clone(),mapa:self.a.s("traduzido").unwrap().into(),lugar,auto:self.auto,meio},self.mesa.clone()));self.linhas.push(sp::transito::comeca(self.modo.clone(),Opc{nivel,hora:r.hour},self.mesa.clone(),self.rua.clone()));
   let ini=Instant::now();let mut ruas=vec![];if nivel>0{while self.rua.tipos.lock().unwrap().is_empty()&&self.rua.erro.lock().unwrap().is_none()&&ini.elapsed().as_secs()<20{std::thread::sleep(Duration::from_millis(10))}
