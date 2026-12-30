@@ -91,7 +91,7 @@ impl App{
  }}
 impl ApplicationHandler for App{
  fn resumed(&mut self,el:&ActiveEventLoop){if self.v.is_some(){return}let auto_teste=std::env::var_os("SP_AUTO").is_some();
-  let mut at=Window::default_attributes().with_title("São Paulo").with_inner_size(winit::dpi::LogicalSize::new(self.a.n("largura",1440.),self.a.n("altura",900.)));if !self.a.tem("janela"){at=at.with_fullscreen(Some(Fullscreen::Borderless(None)))}let win=Arc::new(el.create_window(at).unwrap());win.set_cursor_visible(false);
+  let mut at=Window::default_attributes().with_title("São Paulo").with_inner_size(winit::dpi::LogicalSize::new(self.a.n("largura",1440.),self.a.n("altura",900.)));at=at.with_visible(false);let win=Arc::new(el.create_window(at).unwrap());
   let inst=Instance::new(InstanceDescriptor::new_without_display_handle());let surf=inst.create_surface(win.clone()).unwrap();let(ad,d,q)=sp::device(&inst,Some(&surf));let sz=win.inner_size();let cap=surf.get_capabilities(&ad);let fmt=[TextureFormat::Bgra8Unorm,TextureFormat::Rgba8Unorm].into_iter().find(|f|cap.formats.contains(f)).unwrap_or(cap.formats[0]);
   let mut cfg=surf.get_default_config(&ad,sz.width.max(1),sz.height.max(1)).unwrap();cfg.format=fmt;cfg.view_formats=vec![];cfg.present_mode=if auto_teste&&cap.present_modes.contains(&PresentMode::Immediate){PresentMode::Immediate}else{PresentMode::Fifo};cfg.desired_maximum_frame_latency=2;surf.configure(&d,&cfg);
   let et=|m:&str|if auto_teste{eprintln!("[{:.1}s] {m}",self.t0.elapsed().as_secs_f32())};et("janela pronta");
@@ -99,14 +99,16 @@ impl ApplicationHandler for App{
   let sc=match sp::scene::load(&d,&q,&self.mapa,near,skip){Ok(s)=>s,Err(e)=>{aviso(&format!("Não consegui ler o mapa: {e}"));el.exit();return}};
   et("mapa lido");
   let skin=self.a.s("pele").map(PathBuf::from);let nome=self.carro.file_name().unwrap().to_string_lossy().to_string();let mut kn=self.carro.join(format!("{nome}.kn5"));if let Ok(i)=rustyac_physics::data::ini::IniReader::load(&self.dados.join("lods.ini")){let f=i.get_string("LOD_0","FILE");if !f.is_empty()&&self.carro.join(&f).exists(){kn=self.carro.join(f)}}
-  let carro=match abrir(&d,&q,&kn,skin.as_deref(),&[],&self.luzes){Ok(c)=>c,Err(e)=>{aviso(&format!("Não consegui abrir o modelo do carro {nome}: {e}"));el.exit();return}};
+  let carro=match abrir(&d,&q,&kn,skin.as_deref(),&[],&self.luzes,Some(self.cena.olho)){Ok(c)=>c,Err(e)=>{aviso(&format!("Não consegui abrir o modelo do carro {nome}: {e}"));el.exit();return}};
   et("carro lido");let nivel=self.a.n("transito",3.)as usize;let mut r=sp::Renderer::new(d.clone(),q.clone(),sc,fmt);r.set_adapter(ad);r.hour=self.a.n("hora",16.5);
   et("motor pronto");
   let lugar=self.resgate.take().unwrap();let meio=(carro.lim.1-carro.lim.0)*0.5;let meio=vec3(meio.x.clamp(0.4,1.4)*0.94,meio.y,meio.z.clamp(0.8,7.));
   self.linhas.push(comeca_fisica(Partida{carro:self.dados.clone(),mapa:self.a.s("traduzido").unwrap().into(),lugar,auto:self.auto,meio},self.mesa.clone()));self.linhas.push(sp::transito::comeca(self.modo.clone(),Opc{nivel,hora:r.hour},self.mesa.clone(),self.rua.clone()));
   let ini=Instant::now();let mut ruas=vec![];if nivel>0{while self.rua.tipos.lock().unwrap().is_empty()&&self.rua.erro.lock().unwrap().is_none()&&ini.elapsed().as_secs()<20{std::thread::sleep(Duration::from_millis(10))}
-   for t in self.rua.tipos.lock().unwrap().iter(){let tin:Vec<PathBuf>=t.tintas.iter().map(|x|self.modo.join("carros").join(x)).map(|p|if p.exists(){p}else{self.modo.join(p.file_name().unwrap())}).collect();ruas.push(Peca3{lods:t.lods.iter().filter_map(|l|abrir(&d,&q,&self.modo.join("carros").join(l),None,&tin,&Default::default()).map_err(|e|eprintln!("{l}: {e}")).ok()).collect()})}}
+   for t in self.rua.tipos.lock().unwrap().iter(){let tin:Vec<PathBuf>=t.tintas.iter().map(|x|self.modo.join("carros").join(x)).map(|p|if p.exists(){p}else{self.modo.join(p.file_name().unwrap())}).collect();ruas.push(Peca3{lods:t.lods.iter().filter_map(|l|abrir(&d,&q,&self.modo.join("carros").join(l),None,&tin,&Default::default(),None).map_err(|e|eprintln!("{l}: {e}")).ok()).collect()})}}
   let painel=Painel::new(&d,fmt);self.saida=som::liga(self.ouve.clone(),&self.modo.join("sons"),&self.sons_radar);if auto_teste{println!("pronto em {:.1}s, {} MB na placa, {} tipos de carro, painel {}, som {}",self.t0.elapsed().as_secs_f32(),r.scene().gpu_bytes>>20,ruas.len(),painel.is_some(),self.saida.is_some())}
+  // a janela so aparece com a cidade pronta; o launcher espera este aviso
+  println!("PRONTO");{use std::io::Write;let _=std::io::stdout().flush();}win.set_visible(true);if !self.a.tem("janela"){win.set_fullscreen(Some(Fullscreen::Borderless(None)))}win.set_cursor_visible(false);win.focus_window();
   self.v=Some(Vivo{win:win.clone(),surf,cfg,r,carro,ruas,painel});self.ult=Instant::now();self.t0=Instant::now();self.livre=3.;win.request_redraw()}
  fn window_event(&mut self,el:&ActiveEventLoop,_:WindowId,e:WindowEvent){match e{WindowEvent::CloseRequested=>el.exit(),WindowEvent::Focused(false)=>{if std::env::var_os("SP_AUTO").is_none(){self.pausa=true}self.tec.clear()},
   WindowEvent::Resized(s)=>if let Some(v)=&mut self.v{if s.width>0&&s.height>0{v.cfg.width=s.width;v.cfg.height=s.height;v.surf.configure(&v.r.d,&v.cfg)}},

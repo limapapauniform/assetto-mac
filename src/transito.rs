@@ -20,7 +20,7 @@ pub fn comeca(pasta:PathBuf,o:Opc,mesa:Arc<Mesa>,rua:Arc<Rua>)->std::thread::Joi
 fn roda(pasta:&Path,o:Opc,mesa:&Mesa,rua:&Rua)->mlua::Result<()>{
  let lua=unsafe{Lua::unsafe_new()};let g=lua.globals();let ps=pasta.to_string_lossy().to_string();g.get::<Table>("package")?.set("path",format!("{ps}/?.lua"))?;g.set("PASTA",ps)?;
  g.set("SEMENTE",std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(7,|d|d.as_secs()%100000))?;
- let _=lua.load("pcall(function() jit.opt.start('maxtrace=8000','maxmcode=16384') end)").exec();let h:Table=lua.load(AJUDA).set_name("ajuda").eval()?;let m:Table=h.get("m")?;let mods:Table=h.get("modelos")?;
+ let _=lua.load(if cfg!(target_os="macos")||std::env::var_os("SP_SEMJIT").is_some(){"jit.off()"}else{"pcall(function() jit.opt.start('maxtrace=8000','maxmcode=16384') end)"}).exec();let h:Table=lua.load(AJUDA).set_name("ajuda").eval()?;let m:Table=h.get("m")?;let mods:Table=h.get("modelos")?;
  let mut tipos=vec![];for t in mods.sequence_values::<Table>(){let t=t?;let f=|k:&str|t.get::<f32>(k).unwrap_or(0.);let l=|k:&str|t.get::<Vec<String>>(k).unwrap_or_default();tipos.push(Tipo{id:t.get("id")?,lods:l("lods"),tintas:l("tintas"),pesos:t.get("pesos_cores").unwrap_or_default(),comp:f("comp"),larg:f("larg"),alt:f("alt"),off:(f("frente")-f("tras"))/2.,raio:f("raio"),classe:f("tipo")as u8})}
  *rua.tipos.lock().unwrap()=tipos.clone();
  let fun=|n:&str|m.get::<Function>(n);let(passo,camera,jogador,ajusta,povoa,limpa,bate,mv,solto,recolhe,encosta,tira,longe)=(fun("passo")?,fun("camera")?,fun("jogador")?,fun("ajusta")?,fun("povoa")?,fun("limpa")?,fun("bate")?,fun("move")?,fun("solto")?,fun("recolhe")?,fun("encosta")?,fun("tira")?,fun("longe")?);

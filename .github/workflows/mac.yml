@@ -18,7 +18,7 @@ jobs:
           A="São Paulo.app/Contents"; mkdir -p "$A/MacOS" "$A/Resources" saida
           if [ "${{ matrix.m }}" = macos-15 ]; then printf "import AppKit\nprint(1)\n" > mac/x.swift; xcrun swiftc mac/x.swift -o "$A/MacOS/Launcher"; else xcrun swiftc -O -parse-as-library -swift-version 5 -target arm64-apple-macos26.0 mac/Launcher.swift -o "$A/MacOS/Launcher" 2>&1 | tee saida/swift.txt; fi; test -f "$A/MacOS/Launcher"
           cargo build --release --target aarch64-apple-darwin
-          B=target/aarch64-apple-darwin/release; cp mac/Info.plist "$A/"; cp $B/saopaulo "$A/MacOS/"; cp LICENSE "$A/Resources/"
+          B=target/aarch64-apple-darwin/release; cp mac/Info.plist "$A/"; cp $B/saopaulo "$A/MacOS/"; cp LICENSE "$A/Resources/"; cp -R mac/vistas "$A/Resources/"
           mkdir icone.iconset; for s in 16 32 128 256 512; do sips -z $s $s mac/icone.png --out icone.iconset/icon_${s}x$s.png >/dev/null; d=$((s*2)); sips -z $d $d mac/icone.png --out icone.iconset/icon_${s}x${s}@2x.png >/dev/null; done; iconutil -c icns icone.iconset -o "$A/Resources/icone.icns"
           codesign --force --sign - "$A/MacOS/saopaulo"; codesign --force --sign - "São Paulo.app"; codesign --verify --deep --strict -v "São Paulo.app"
           ditto -c -k --keepParent "São Paulo.app" saida/Sao-Paulo.zip
@@ -27,9 +27,10 @@ jobs:
         run: |
           curl -sSL -o /tmp/m.zip https://github.com/lleonardos/AC-Sao-Paulo/releases/download/v1.1.1/SaoPaulo_Shutoko_Paulista_v1.1.1.zip
           M=~/Downloads/SaoPaulo_Shutoko_Paulista_v1.1.1; mkdir -p $M; unzip -qo /tmp/m.zip -d $M; rm /tmp/m.zip
-          (SP_AUTO=45 "São Paulo.app/Contents/MacOS/saopaulo" --mapa $M --carro $M/content/cars/traffic_br_sedan --preparado --transito 3 --fps > saida/jogo.txt 2>&1 & P=$!; sleep 22; sample $P 2 -file saida/amostra1.txt >/dev/null 2>&1; sleep 26; sample $P 2 -file saida/amostra2.txt >/dev/null 2>&1; screencapture -x saida/jogo.png; ps -o rss= -p $P >> saida/mem.txt; sleep 25; kill $P 2>/dev/null; true)
-          tail -5 saida/jogo.txt; cat saida/mem.txt
-          (SP_AUTO=20 "São Paulo.app/Contents/MacOS/saopaulo" --mapa $M --carro $M/content/cars/traffic_br_suv --hora 20 --idioma en --camera 3 --lugar=5925.7,103.469,-3500,-0.7793,-0.6266 > saida/noite.txt 2>&1 & P=$!; sleep 32; screencapture -x saida/noite.png; sleep 8; kill $P 2>/dev/null; true)
+          J="São Paulo.app/Contents/MacOS/saopaulo"
+          roda(){ N=$1; shift; SP_AUTO=60 "$J" --mapa $M "$@" > saida/$N.txt 2>&1 & P=$!; for i in $(seq 150); do grep -q PRONTO saida/$N.txt && break; sleep 1; done; sleep 14; screencapture -x saida/$N.png; ps -o rss= -p $P >> saida/mem.txt; sleep 4; kill $P; sleep 2; }
+          roda jogo --carro $M/content/cars/traffic_br_sedan --preparado --transito 3 --fps || true
+          roda noite --carro $M/content/cars/traffic_br_suv --hora 20 --idioma en --camera 3 --lugar=5925.7,103.469,-3500,-0.7793,-0.6266 || true
           open "São Paulo.app"; sleep 9; screencapture -x saida/launcher.png; osascript -e 'tell application "System Events" to keystroke "," using command down' 2>/dev/null; sleep 3; screencapture -x saida/ajustes.png
           ls ~/Library/Logs/DiagnosticReports 2>/dev/null | tee saida/quedas.txt || true
       - uses: actions/upload-artifact@v4

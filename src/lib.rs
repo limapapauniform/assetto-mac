@@ -1,4 +1,4 @@
-pub mod conf; pub mod painel; pub mod som; pub mod transito; pub mod fisica; pub mod modelo; pub mod scene; use glam::*; use modelo::*; use scene::*; use wgpu::*;
+pub mod boneco; pub mod conf; pub mod painel; pub mod som; pub mod transito; pub mod fisica; pub mod modelo; pub mod scene; use glam::*; use modelo::*; use scene::*; use wgpu::*;
 pub const HDR:TextureFormat=TextureFormat::Rg11b10Ufloat; const DEP:TextureFormat=TextureFormat::Depth32Float; pub const SH:u32=2048;
 #[repr(C)] #[derive(Clone,Copy,bytemuck::Pod,bytemuck::Zeroable)] struct Gl{vp:[f32;16],inv:[f32;16],cam:[f32;4],sun:[f32;4],sunc:[f32;4],zen:[f32;4],hor:[f32;4],casc:[[f32;16];3],split:[f32;4],px:[f32;4],grade:[f32;4],hlp:[f32;4],hld:[f32;4]}
 #[repr(C)] #[derive(Clone,Copy,bytemuck::Pod,bytemuck::Zeroable)] struct Po{inv:[f32;16],vp:[f32;16],a:[f32;4],sun:[f32;4]}

@@ -127,7 +127,12 @@ enum Leitor {
         p.arguments = a
         var e = ProcessInfo.processInfo.environment; if let jogo { e["AC_ROOT"] = jogo.path }; p.environment = e
         p.terminationHandler = { _ in Task { @MainActor in self.dirigindo = false; NSApp.unhide(nil); NSApp.activate() } }
-        do { try p.run(); dirigindo = true; NSApp.hide(nil) } catch { NSAlert(error: error).runModal() }
+        let cano = Pipe(); p.standardOutput = cano
+        cano.fileHandleForReading.readabilityHandler = { h in
+            let x = h.availableData
+            if x.isEmpty { h.readabilityHandler = nil } else if String(decoding: x, as: UTF8.self).contains("PRONTO") { Task { @MainActor in NSApp.hide(nil) } }
+        }
+        do { try p.run(); dirigindo = true } catch { NSAlert(error: error).runModal() }
     }
 }
 
@@ -169,7 +174,7 @@ struct Principal: View {
     var relogio: String { String(format: "%02d:%02d", Int(g.hora) % 24, Int((g.hora - floor(g.hora)) * 60)) }
     var body: some View {
         ZStack(alignment: .bottom) {
-            Foto(url: g.lugar?.foto).ignoresSafeArea()
+            Foto(url: g.lugar.flatMap { Bundle.main.url(forResource: $0.id, withExtension: "jpg", subdirectory: "vistas") ?? $0.foto }).ignoresSafeArea()
                 .overlay { LinearGradient(colors: [.black.opacity(0.15), .clear, .black.opacity(0.45)], startPoint: .top, endPoint: .bottom).ignoresSafeArea() }
                 .id(g.lugar?.id).transition(.opacity)
             VStack(alignment: .leading, spacing: 20) {
@@ -193,17 +198,17 @@ struct Principal: View {
                             }.buttonStyle(.plain)
                         }.frame(width: 250)
                         Cartao(titulo: g.t("Onde começar", "Starting point")) {
-                            ScrollView {
+                            ScrollViewReader { rolo in ScrollView {
                                 LazyVStack(alignment: .leading, spacing: 2) {
                                     ForEach(g.lugares) { l in
                                         Button { withAnimation(.smooth(duration: 0.35)) { g.lugar = l } } label: {
                                             Text(l.nome).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).padding(.vertical, 6)
                                                 .background(l == g.lugar ? AnyShapeStyle(.tint.opacity(0.85)) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 9))
                                                 .foregroundStyle(l == g.lugar ? .white : .primary).contentShape(.rect)
-                                        }.buttonStyle(.plain)
+                                        }.buttonStyle(.plain).id(l.id)
                                     }
                                 }
-                            }.scrollIndicators(.never).padding(.horizontal, -8)
+                            }.scrollIndicators(.never).padding(.horizontal, -8).onAppear { if let l = g.lugar { rolo.scrollTo(l.id, anchor: .center) } } }
                         }
                         Cartao(titulo: g.t("Condições", "Conditions")) {
                             HStack { Text(g.t("Horário", "Time")); Spacer(); Text(relogio).monospacedDigit().foregroundStyle(.secondary) }
