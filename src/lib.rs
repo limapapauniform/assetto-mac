@@ -5,7 +5,7 @@ pub const HDR:TextureFormat=TextureFormat::Rg11b10Ufloat; const DEP:TextureForma
 #[derive(Clone,Copy)] pub struct Cam{pub p:Vec3,pub f:Vec3,pub up:Vec3,pub fov:f32}
 #[derive(Clone,Copy,Default,Debug)] pub struct Stat{pub draws:u32,pub tris:u64,pub sdraws:u32,pub stris:u64}
 struct Targets{w:u32,h:u32,ow:u32,oh:u32,ms:TextureView,dep:TextureView,hdr:TextureView,mips:Vec<TextureView>,ao:TextureView}
-pub struct Renderer{pub d:Device,pub q:Queue,scene:Scene,gb:Buffer,g:BindGroup,cb:[(Buffer,BindGroup);3],pipes:[RenderPipeline;3],sky:RenderPipeline,shp:[RenderPipeline;2],shv:[TextureView;3],post_l:BindGroupLayout,pb:Buffer,down:RenderPipeline,up:RenderPipeline,fin:RenderPipeline,smp:Sampler,t:Option<Targets>,pub hour:f32,pub exposure:f32,g_sh:BindGroup,aop:RenderPipeline,aol:BindGroupLayout,white:TextureView,ad:Option<Adapter>}
+pub struct Renderer{pub d:Device,pub q:Queue,scene:Scene,gb:Buffer,g:BindGroup,cb:[(Buffer,BindGroup);3],pipes:[RenderPipeline;3],sky:RenderPipeline,shp:[RenderPipeline;2],shv:[TextureView;3],post_l:BindGroupLayout,pb:Buffer,down:RenderPipeline,up:RenderPipeline,fin:RenderPipeline,smp:Sampler,t:Option<Targets>,pub hour:f32,pub exposure:f32,g_sh:BindGroup,aop:RenderPipeline,aol:BindGroupLayout,white:TextureView,ad:Option<Adapter>,quadro:u64,velha:[(Mat4,Vec3);3]}
 fn planes(m:Mat4)->[Vec4;5]{let r=[m.row(0),m.row(1),m.row(2),m.row(3)];[r[3]+r[0],r[3]-r[0],r[3]+r[1],r[3]-r[1],r[3]-r[2]].map(|p|p/p.truncate().length().max(1e-9))}
 fn inside(p:&[Vec4],c:Vec3,r:f32)->bool{p.iter().all(|p|p.truncate().dot(c)+p.w>-r)}
 pub fn device(inst:&Instance,surf:Option<&Surface>)->(Adapter,Device,Queue){
@@ -53,7 +53,7 @@ impl Renderer{
   let(down,up,fin)=(full(&pm,&pp,"vs","down",HDR,false,false),full(&pm,&pp,"vs","up",HDR,false,true),full(&pm,&pp,"vs","fin",out,false,false));
   let cs=d.create_sampler(&SamplerDescriptor{mag_filter:FilterMode::Linear,min_filter:FilterMode::Linear,..Default::default()});
   let pb=ub(size_of::<Po>()as u64); let _=&g_sh;
-  let mut r=Renderer{scene,gb,g,cb,pipes,sky,shp,shv,post_l,pb,down,up,fin,smp:cs,t:None,hour:16.6,exposure:1.0,d,q,g_sh,aop,aol,white,ad:None};r.t=None;r}
+  let mut r=Renderer{scene,gb,g,cb,pipes,sky,shp,shv,post_l,pb,down,up,fin,smp:cs,t:None,hour:16.6,exposure:1.0,d,q,g_sh,aop,aol,white,ad:None,quadro:0,velha:[(Mat4::IDENTITY,Vec3::ZERO);3]};r.t=None;r}
  pub fn set_adapter(&mut self,a:Adapter){self.ad=Some(a)} pub fn adapter(&self)->&Adapter{self.ad.as_ref().unwrap()}
  pub fn scene(&self)->&Scene{&self.scene}
  fn targets(&mut self,ow:u32,oh:u32,scale:f32){let(w,h)=(((ow as f32*scale)as u32).max(8),((oh as f32*scale)as u32).max(8)); if self.t.as_ref().is_some_and(|t|(t.w,t.h,t.ow,t.oh)==(w,h,ow,oh)){return}
@@ -64,20 +64,22 @@ impl Renderer{
   let air=1./(e+0.06); let col=vec3((-0.055*air).exp(),(-0.13*air).exp(),(-0.30*air).exp())*13.; let day=smooth(-0.02,0.25,dir.y);
   let zen=vec3(0.13,0.33,0.88)*lerp(0.35,1.15,day); let hor=vec3(0.80,0.92,1.10)*lerp(0.8,1.2,day); let warm=1.-smooth(0.05,0.55,dir.y); (dir,col,zen,hor*Vec3::ONE.lerp(vec3(1.18,0.93,0.70),warm))}
  pub fn draw(&mut self,cam:Cam,out:&TextureView,ow:u32,oh:u32,scale:f32)->Stat{
-  self.targets(ow,oh,scale); let t=self.t.as_ref().unwrap(); let mut st=Stat::default();
+  self.targets(ow,oh,scale); let mut st=Stat::default();
   let proj=Mat4::perspective_infinite_reverse_rh(cam.fov,ow as f32/oh as f32,0.15); let view=Mat4::look_to_rh(Vec3::ZERO,cam.f,cam.up); let vp=proj*view;
-  let(sun,sunc,zen,hor)=self.sun(); let split=[28.,110.,420.]; let mut casc=[Mat4::IDENTITY;3];
+  let(sun,sunc,zen,hor)=self.sun(); let split=[28.,110.,420.]; let mut casc=[Mat4::IDENTITY;3]; let fr=self.quadro; self.quadro+=1;
+  // as sombras de longe nao precisam ser refeitas em todo quadro: a media a cada 2, a longe a cada 4
+  let nova=[true,fr<2||fr%2==0,fr<2||fr%4==1];
   let lv=Mat4::look_to_rh(Vec3::ZERO,-sun,if sun.y.abs()>0.95{Vec3::X}else{Vec3::Y});
-  for i in 0..3{let r=split[i]; let ctr=cam.f*r*0.62; let wc=lv.transform_vector3(ctr+cam.p); let tx=2.*r/SH as f32; let sn=vec3((wc.x/tx).floor()*tx,(wc.y/tx).floor()*tx,wc.z)-lv.transform_vector3(cam.p);
-   casc[i]=Mat4::orthographic_rh(sn.x-r,sn.x+r,sn.y-r,sn.y+r,-sn.z-900.,-sn.z+r+60.)*lv; self.q.write_buffer(&self.cb[i].0,0,bytemuck::bytes_of(&casc[i].to_cols_array()))}
-  let v4=|v:Vec3,w:f32|[v.x,v.y,v.z,w];
+  for i in 0..3{if !nova[i]{let(m,p0)=self.velha[i];casc[i]=m*Mat4::from_translation(cam.p-p0);continue} let r=split[i]; let ctr=cam.f*r*0.58; let wc=lv.transform_vector3(ctr+cam.p); let tx=2.*r/SH as f32; let sn=vec3((wc.x/tx).floor()*tx,(wc.y/tx).floor()*tx,wc.z)-lv.transform_vector3(cam.p);
+   casc[i]=Mat4::orthographic_rh(sn.x-r,sn.x+r,sn.y-r,sn.y+r,-sn.z-900.,-sn.z+r+60.)*lv; self.velha[i]=(casc[i],cam.p); self.q.write_buffer(&self.cb[i].0,0,bytemuck::bytes_of(&casc[i].to_cols_array()))}
+  let t=self.t.as_ref().unwrap(); let v4=|v:Vec3,w:f32|[v.x,v.y,v.z,w];
   self.q.write_buffer(&self.gb,0,bytemuck::bytes_of(&Gl{vp:vp.to_cols_array(),inv:vp.inverse().to_cols_array(),cam:v4(cam.p,1.),sun:v4(sun,0.),sunc:v4(sunc,0.),zen:v4(zen,0.),hor:v4(hor,1.),casc:casc.map(|c|c.to_cols_array()),split:[split[0],split[1],split[2],0.],px:[t.w as f32,t.h as f32,0.00016,0.]}));
   self.q.write_buffer(&self.pb,0,bytemuck::bytes_of(&Po{inv:vp.inverse().to_cols_array(),vp:vp.to_cols_array(),a:[self.exposure*0.95,if scale<0.99{0.55}else{0.25},t.h as f32/(2.*(cam.fov*0.5).tan()),0.],sun:v4(sun,0.)}));
   let mut e=self.d.create_command_encoder(&Default::default());
   let s=&self.scene; let lod=|m:&Mesh,k:f32|{let d=(m.c-cam.p).length();(m.lod.1<=0.||d*k<m.lod.1)&&d>=m.lod.0};
-  for i in 0..3{let pl=planes(casc[i]); let mut p=e.begin_render_pass(&RenderPassDescriptor{label:Some("sombra"),color_attachments:&[],depth_stencil_attachment:Some(RenderPassDepthStencilAttachment{view:&self.shv[i],depth_ops:Some(Operations{load:LoadOp::Clear(1.),store:StoreOp::Store}),stencil_ops:None}),..Default::default()});
+  for i in 0..3{if !nova[i]{continue} let pl=planes(casc[i]); let mut p=e.begin_render_pass(&RenderPassDescriptor{label:Some("sombra"),color_attachments:&[],depth_stencil_attachment:Some(RenderPassDepthStencilAttachment{view:&self.shv[i],depth_ops:Some(Operations{load:LoadOp::Clear(1.),store:StoreOp::Store}),stencil_ops:None}),..Default::default()});
    p.set_bind_group(0,&self.g_sh,&[]); p.set_bind_group(2,&self.cb[i].1,&[]); let(mut cg,mut cm,mut cp)=(!0,!0,!0);
-   for m in &s.meshes{if !m.cast||!lod(m,1.)||m.r*2.<split[i]*0.006||!inside(&pl[..4],m.c-cam.p,m.r){continue}
+   for m in &s.meshes{if !m.cast||!lod(m,1.)||m.r*2.<split[i]*[0.006,0.014,0.022][i]||!inside(&pl[..4],m.c-cam.p,m.r){continue}
     let k=(m.pass==Pass::Test)as usize; if cp!=k{p.set_pipeline(&self.shp[k]);cp=k} if cg!=m.geo{let g=&s.geos[m.geo as usize];p.set_vertex_buffer(0,g.v.slice(..));p.set_index_buffer(g.i.slice(..),IndexFormat::Uint16);cg=m.geo} if cm!=m.mat{p.set_bind_group(1,&s.mats[m.mat as usize],&[]);cm=m.mat}
     p.draw_indexed(m.first..m.first+m.count,m.base,0..1);st.sdraws+=1;st.stris+=m.count as u64/3}}
   {let pl=planes(vp); let pxf=oh as f32/(cam.fov*0.5).tan(); let mut p=e.begin_render_pass(&RenderPassDescriptor{label:Some("cena"),color_attachments:&[Some(RenderPassColorAttachment{view:&t.ms,depth_slice:None,resolve_target:Some(&t.hdr),ops:Operations{load:LoadOp::Clear(Color::BLACK),store:StoreOp::Discard}})],depth_stencil_attachment:Some(RenderPassDepthStencilAttachment{view:&t.dep,depth_ops:Some(Operations{load:LoadOp::Clear(0.),store:StoreOp::Store}),stencil_ops:None}),..Default::default()});

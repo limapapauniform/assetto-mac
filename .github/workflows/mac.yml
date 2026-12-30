@@ -26,7 +26,9 @@ jobs:
           T=/tmp/mapa/content/tracks/sp_marginal_pinheiros; F=target/aarch64-apple-darwin/release/foto
           $F $T saida/metal1.png 1422.41 6.78 -1186.81 0.2974 -0.9548 1.5 15.8 1400 788 1500 2>&1 | tee saida/log.txt
           $F $T saida/metal2.png 5925.7 103.469 -3500 -0.7793 -0.6266 1.5 14.5 1400 788 1500 2>&1 | tee -a saida/log.txt
-          (SP_AUTO=1 SP_PERTO=1200 SP_TEXTURA=1 "SP Teste.app/Contents/MacOS/sp-teste" /tmp/mapa > saida/app.txt 2>&1 & P=$!; sleep 45; screencapture -x saida/tela.png; kill $P 2>/dev/null; true)
+          (SP_AUTO=1 SP_PERTO=1200 SP_TEXTURA=1 "SP Teste.app/Contents/MacOS/sp-teste" /tmp/mapa > saida/app.txt 2>&1 & P=$!; sleep 25; kill $P 2>/dev/null; true)
+          (SP_MEDIR=1 SP_PERTO=9000 SP_TEXTURA=1 "SP Teste.app/Contents/MacOS/sp-teste" /tmp/mapa > saida/medir.txt 2>&1 & P=$!; sleep 60; screencapture -x saida/tela.png; sleep 75; kill $P 2>/dev/null; true)
+          cat saida/medir.txt
           cat saida/app.txt; ls ~/Library/Logs/DiagnosticReports 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         if: always()

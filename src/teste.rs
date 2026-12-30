@@ -9,7 +9,7 @@ fn achar()->Option<PathBuf>{let ok=|p:PathBuf|[p.clone(),p.join(PISTA),p.join("s
  let h=PathBuf::from(std::env::var_os("HOME")?); if let Some(p)=ok(h.join("Downloads/SaoPaulo_Shutoko_Paulista_v1.1.1")).or_else(||ok(h.join("Downloads"))){return Some(p)}
  let o=std::process::Command::new("osascript").args(["-e","POSIX path of (choose folder with prompt \"Escolha a pasta do mapa de São Paulo, já descompactada:\")"]).output().ok()?;
  ok(String::from_utf8_lossy(&o.stdout).trim().into())}
-fn aviso(t:&str){println!("{t}");if cfg!(target_os="macos"){let t=t.replace('\\'," ").replace('"',"'");let _=std::process::Command::new("osascript").args(["-e",&format!("display dialog \"{t}\" buttons {{\"OK\"}} default button 1 with title \"SP Teste\"")]).status();}}
+fn aviso(t:&str){println!("{t}");if cfg!(target_os="macos")&&std::env::var_os("SP_MEDIR").is_none(){let t=t.replace('\\'," ").replace('"',"'");let _=std::process::Command::new("osascript").args(["-e",&format!("display dialog \"{t}\" buttons {{\"OK\"}} default button 1 with title \"SP Teste\"")]).status();}}
 struct Rota(Vec<Vec3>);
 impl Rota{fn ler(p:&std::path::Path)->Option<Self>{let b=std::fs::read(p.join("ai/fast_lane.ai")).ok()?;let n=u32::from_le_bytes(b.get(4..8)?.try_into().ok()?)as usize;
   let f=|o:usize|f32::from_le_bytes(b[o..o+4].try_into().unwrap());if n<2||b.len()<16+n*20{return None}Some(Rota((0..n).map(|i|{let o=16+i*20;vec3(f(o),f(o+4),f(o+8))}).collect()))}
@@ -25,7 +25,7 @@ fn vibracao(pad:&Controller)->Voice{let(mut f1,mut f2,mut lp,mut r)=(0f32,0f32,[
 struct Bench{fase:usize,t0:Instant,dts:Vec<f32>,res:Vec<String>,s0:f32}
 const PONTOS:[f32;4]=[0.02,0.30,0.55,0.80]; const ESC:[f32;3]=[1.0,0.75,0.5];
 struct Vivo{win:Arc<Window>,surf:Surface<'static>,cfg:SurfaceConfiguration,r:sp::Renderer}
-struct App{dir:PathBuf,rota:Rota,v:Option<Vivo>,hub:Hub,pad:Option<(Controller,Voice)>,ant:Buttons,gat:u8,s:f32,lado:f32,vel:f32,yaw:f32,esc:usize,tec:[bool;4],ult:Instant,acc:(f32,u32,f32),bench:Option<Bench>,auto:bool,quadros:u64}
+struct App{dir:PathBuf,rota:Rota,v:Option<Vivo>,hub:Hub,pad:Option<(Controller,Voice)>,ant:Buttons,gat:u8,s:f32,lado:f32,vel:f32,yaw:f32,esc:usize,tec:[bool;4],ult:Instant,acc:(f32,u32,f32),bench:Option<Bench>,auto:bool,medir_ja:bool,quadros:u64}
 impl App{
  fn modo(&mut self,livre:bool){if let Some(v)=&mut self.v{let c=v.surf.get_capabilities(v.r.adapter());v.cfg.present_mode=if livre{[PresentMode::Immediate,PresentMode::Mailbox].into_iter().find(|m|c.present_modes.contains(m)).unwrap_or(PresentMode::Fifo)}else{PresentMode::Fifo};v.surf.configure(&v.r.d,&v.cfg)}}
  fn medir(&mut self){if self.bench.is_some(){return}if let Some(v)=&self.v{v.win.set_fullscreen(Some(Fullscreen::Borderless(None)))}self.modo(true);self.bench=Some(Bench{fase:0,t0:Instant::now(),dts:vec![],res:vec![],s0:self.s})}
@@ -33,7 +33,7 @@ impl App{
   let dt=self.ult.elapsed().as_secs_f32().min(0.1);self.ult=Instant::now();
   for e in self.hub.poll_events(){if let HubEvent::Connected(p)|HubEvent::Reconnected(p)=e{println!("controle: {:?}",p.haptics_path());let vo=vibracao(&p);self.pad=Some((p,vo));self.gat=255}}
   let(mut ac,mut fr,mut di,mut ol)=(self.tec[0]as u8 as f32,self.tec[1]as u8 as f32,self.tec[3]as i32 as f32-self.tec[2]as i32 as f32,0.);
-  let mut medir=false;
+  let mut medir=std::mem::take(&mut self.medir_ja);
   if let Some((p,vo))=&self.pad{let i=p.input();ac=ac.max(i.r2 as f32/255.);fr=fr.max(i.l2 as f32/255.);let dz=|x:f32|if x.abs()<0.08{0.}else{x};di+=dz(i.left_stick.normalized().0);ol=dz(i.right_stick.normalized().0);
    let novo=i.buttons.pressed_since(self.ant);self.ant=i.buttons;
    if novo.contains(Buttons::SQUARE){self.esc=(self.esc+1)%3} if novo.contains(Buttons::TRIANGLE){if let Some(v)=&mut self.v{v.r.hour=if v.r.hour>17.{8.}else{v.r.hour+1.5}}} if novo.contains(Buttons::OPTIONS){medir=true}
@@ -53,7 +53,7 @@ impl App{
      let v=self.v.as_ref().unwrap();b.res.push(format!("{}x{} ({}%): {med:.0} fps, piores momentos {p1:.0}",(v.cfg.width as f32*esc)as u32,(v.cfg.height as f32*esc)as u32,(esc*100.)as u32));b.dts.clear()}
     if b.fase==PONTOS.len()*ESC.len(){fim=Some((b.res.join("\n"),b.s0))}}}
   if let Some((r,s0))=fim{self.bench=None;self.s=s0;self.vel=0.;self.modo(false);if let Some(v)=&self.v{v.win.set_fullscreen(None);
-    let i=v.r.adapter().get_info();let m=v.r.scene().gpu_bytes>>20;aviso(&format!("{} ({:?})\nTela {}x{}\nMapa na memória: {m} MB\n\n{r}\n\nMande um print desta janela para o Claude.",i.name,i.backend,v.cfg.width,v.cfg.height));}if self.auto{el.exit()}self.ult=Instant::now();return}
+    let i=v.r.adapter().get_info();let m=v.r.scene().gpu_bytes>>20;aviso(&format!("{} ({:?})\nTela {}x{}\nMapa na memória: {m} MB\n\n{r}\n\nMande um print desta janela para o Claude.",i.name,i.backend,v.cfg.width,v.cfg.height));}if self.auto||std::env::var_os("SP_MEDIR").is_some(){el.exit()}self.ult=Instant::now();return}
   if self.bench.is_none(){self.s+=self.vel*dt}
   let(p,d)=self.rota.em(self.s);let(_,d2)=self.rota.em(self.s+7.);let d=d.lerp(d2,0.5).normalize_or(d);let lat=d.cross(Vec3::Y).normalize_or(Vec3::X);
   let f=Quat::from_rotation_y(-self.yaw)*vec3(d.x,d.y-0.03,d.z).normalize();let cam=sp::Cam{p:p+lat*self.lado+Vec3::Y*1.15,f,up:Vec3::Y,fov:0.95};
@@ -83,4 +83,4 @@ impl ApplicationHandler for App{
  fn exiting(&mut self,_:&ActiveEventLoop){if let Some((p,v))=self.pad.take(){v.stop();let _=p.set_trigger(Trigger::Left,TriggerEffect::Off);let _=p.set_trigger(Trigger::Right,TriggerEffect::Off);std::thread::sleep(std::time::Duration::from_millis(120));p.close()}self.v=None}}
 fn main(){let Some(dir)=achar()else{aviso("Não achei o mapa de São Paulo. Descompacte o zip dele e abra de novo.");return};let Some(rota)=Rota::ler(&dir)else{aviso("O mapa está sem o arquivo da rota (ai/fast_lane.ai). Descompacte o zip inteiro de novo.");return};
  let el=EventLoop::new().unwrap();el.set_control_flow(ControlFlow::Poll);
- let mut a=App{dir,rota,v:None,hub:Hub::new(),pad:None,ant:Default::default(),gat:255,s:2500.,lado:0.,vel:0.,yaw:0.,esc:1,tec:[false;4],ult:Instant::now(),acc:(0.,0,0.),bench:None,auto:std::env::var_os("SP_AUTO").is_some(),quadros:0};el.run_app(&mut a).unwrap()}
+ let mut a=App{dir,rota,v:None,hub:Hub::new(),pad:None,ant:Default::default(),gat:255,s:2500.,lado:0.,vel:0.,yaw:0.,esc:1,tec:[false;4],ult:Instant::now(),acc:(0.,0,0.),bench:None,auto:std::env::var_os("SP_AUTO").is_some(),medir_ja:std::env::var_os("SP_MEDIR").is_some(),quadros:0};el.run_app(&mut a).unwrap()}
