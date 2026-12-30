@@ -1,0 +1,33 @@
+name: Mac
+on:
+  workflow_dispatch:
+  push: { branches: [main], paths-ignore: ["**.md"] }
+concurrency: { group: mac, cancel-in-progress: true }
+permissions: { contents: read }
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env: { MACOSX_DEPLOYMENT_TARGET: "14.0" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compila
+        run: |
+          cargo build --release --target aarch64-apple-darwin
+          A="SP Teste.app/Contents"; mkdir -p "$A/MacOS" "$A/Resources"
+          cp mac/Info.plist "$A/"; cp target/aarch64-apple-darwin/release/sp-teste "$A/MacOS/"
+          codesign --force --sign - "SP Teste.app"; codesign --verify --strict -v "SP Teste.app"
+          mkdir -p saida; ditto -c -k --keepParent "SP Teste.app" saida/SP-Teste.zip
+      - name: Testa em Metal
+        continue-on-error: true
+        run: |
+          curl -sSL -o /tmp/m.zip https://github.com/lleonardos/AC-Sao-Paulo/releases/download/v1.1.1/SaoPaulo_Shutoko_Paulista_v1.1.1.zip
+          mkdir /tmp/mapa; unzip -qo /tmp/m.zip 'content/tracks/*' -d /tmp/mapa; rm /tmp/m.zip
+          T=/tmp/mapa/content/tracks/sp_marginal_pinheiros; F=target/aarch64-apple-darwin/release/foto
+          $F $T saida/metal1.png 1422.41 6.78 -1186.81 0.2974 -0.9548 1.5 15.8 1400 788 1500 2>&1 | tee saida/log.txt
+          $F $T saida/metal2.png 5925.7 103.469 -3500 -0.7793 -0.6266 1.5 14.5 1400 788 1500 2>&1 | tee -a saida/log.txt
+          (SP_AUTO=1 SP_PERTO=1200 SP_TEXTURA=1 "SP Teste.app/Contents/MacOS/sp-teste" /tmp/mapa > saida/app.txt 2>&1 & P=$!; sleep 45; screencapture -x saida/tela.png; kill $P 2>/dev/null; true)
+          cat saida/app.txt; ls ~/Library/Logs/DiagnosticReports 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: saida, path: saida, retention-days: 1 }

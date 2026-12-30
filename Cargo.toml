@@ -1,0 +1,27 @@
+[package]
+name = "sp"
+version = "0.1.0"
+edition = "2021"
+publish = false
+[lib]
+path = "src/lib.rs"
+[[bin]]
+name = "foto"
+path = "src/foto.rs"
+[[bin]]
+name = "sp-teste"
+path = "src/teste.rs"
+[dependencies]
+rustyac-content = { git = "https://github.com/thesupersupersigma/rustyAC", rev = "ac7ec2fe6a3de6291a9711470a40c9ea1eb78551" }
+ds5-native = { git = "https://github.com/iamkaf/ds5-native", rev = "ed50db00bb7a4600087b1f6a52ea6910c0397f78" }
+wgpu = { version = "=30.0.1", default-features = false, features = ["vulkan", "metal", "wgsl"] }
+glam = "0.29"
+bytemuck = { version = "1", features = ["derive"] }
+memmap2 = "0.9"
+pollster = "0.4"
+png = "0.17"
+winit = "0.30"
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = "debuginfo"
