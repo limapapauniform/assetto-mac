@@ -6,7 +6,8 @@ concurrency: { group: mac, cancel-in-progress: true }
 permissions: { contents: read }
 jobs:
   mac:
-    runs-on: macos-26
+    strategy: { fail-fast: false, matrix: { m: [macos-26, macos-15, macos-14, xcode-27] } }
+    runs-on: ${{ matrix.m }}
     timeout-minutes: 60
     env: { MACOSX_DEPLOYMENT_TARGET: "14.0" }
     steps:
@@ -30,4 +31,4 @@ jobs:
           cat saida/medir.txt
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: saida, path: saida, retention-days: 1 }
+        with: { name: "saida-${{ matrix.m }}", path: saida, retention-days: 1 }
