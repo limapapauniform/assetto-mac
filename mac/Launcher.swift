@@ -75,9 +75,22 @@ enum Leitor {
 }
 
 @MainActor @Observable final class Garagem {
-    var mapa: URL?, jogo: URL?, lugares: [Lugar] = [], carros: [Carro] = []
-    var carro: Carro?, pele: Pele?, lugar: Lugar?
-    var hora = 16.7, transito = 3, manual = false, vibra = 1.0, volume = 0.8, escala = 1.0, fps = false, ingles = false, dirigindo = false
+    var mapa: URL?
+    var jogo: URL?
+    var lugares: [Lugar] = []
+    var carros: [Carro] = []
+    var carro: Carro?
+    var pele: Pele?
+    var lugar: Lugar?
+    var hora = 16.7
+    var transito = 3
+    var manual = false
+    var vibra = 1.0
+    var volume = 0.8
+    var escala = 1.0
+    var fps = false
+    var ingles = false
+    var dirigindo = false
     private let d = UserDefaults.standard
     init() {
         d.register(defaults: ["hora": 16.7, "transito": 3, "vibra": 1.0, "volume": 0.8, "escala": 1.0, "ingles": !(Locale.preferredLanguages.first ?? "pt").hasPrefix("pt")])
@@ -122,9 +135,16 @@ enum Leitor {
 
 struct Foto: View {
     let url: URL?
+    @MainActor static let guardadas = NSCache<NSURL, NSImage>()
+    var imagem: NSImage? {
+        guard let url else { return nil }
+        if let i = Self.guardadas.object(forKey: url as NSURL) { return i }
+        guard let i = NSImage(contentsOf: url) else { return nil }
+        Self.guardadas.setObject(i, forKey: url as NSURL); return i
+    }
     var body: some View {
         GeometryReader { g in
-            if let url, let i = NSImage(contentsOf: url) { Image(nsImage: i).resizable().scaledToFill().frame(width: g.size.width, height: g.size.height).clipped() }
+            if let i = imagem { Image(nsImage: i).resizable().scaledToFill().frame(width: g.size.width, height: g.size.height).clipped() }
             else { Rectangle().fill(.quaternary) }
         }
     }
