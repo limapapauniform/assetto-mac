@@ -53,7 +53,7 @@ impl Renderer{
   let(down,up,fin)=(full(&pm,&pp,"vs","down",HDR,false,false),full(&pm,&pp,"vs","up",HDR,false,true),full(&pm,&pp,"vs","fin",out,false,false));
   let cs=d.create_sampler(&SamplerDescriptor{mag_filter:FilterMode::Linear,min_filter:FilterMode::Linear,..Default::default()});
   let pb=ub(size_of::<Po>()as u64); let _=&g_sh;
-  let mut r=Renderer{scene,gb,g,cb,pipes,sky,shp,shv,post_l,pb,down,up,fin,smp:cs,t:None,hour:16.6,exposure:1.0,d,q,g_sh,aop,aol,white,ad:None,quadro:0,desl:std::env::var_os("SP_B").is_some(),velha:[(Mat4::IDENTITY,Vec3::ZERO);3]};r.t=None;r}
+  let mut r=Renderer{scene,gb,g,cb,pipes,sky,shp,shv,post_l,pb,down,up,fin,smp:cs,t:None,hour:16.6,exposure:1.0,d,q,g_sh,aop,aol,white,ad:None,quadro:0,desl:true,velha:[(Mat4::IDENTITY,Vec3::ZERO);3]};r.t=None;r}
  pub fn set_adapter(&mut self,a:Adapter){self.ad=Some(a)} pub fn adapter(&self)->&Adapter{self.ad.as_ref().unwrap()}
  pub fn scene(&self)->&Scene{&self.scene}
  fn targets(&mut self,ow:u32,oh:u32,scale:f32){let(w,h)=(((ow as f32*scale)as u32).max(8),((oh as f32*scale)as u32).max(8)); if self.t.as_ref().is_some_and(|t|(t.w,t.h,t.ow,t.oh)==(w,h,ow,oh)){return}

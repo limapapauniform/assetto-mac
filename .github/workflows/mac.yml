@@ -24,11 +24,9 @@ jobs:
           curl -sSL -o /tmp/m.zip https://github.com/lleonardos/AC-Sao-Paulo/releases/download/v1.1.1/SaoPaulo_Shutoko_Paulista_v1.1.1.zip
           mkdir /tmp/mapa; unzip -qo /tmp/m.zip 'content/tracks/*' -d /tmp/mapa; rm /tmp/m.zip
           T=/tmp/mapa/content/tracks/sp_marginal_pinheiros; F=target/aarch64-apple-darwin/release/foto
-          L="1422.41 6.78 -1186.81 0.2974 -0.9548 1.5 15.8 1000 560 900"
-          $F $T saida/alinhado.png $L 2>&1 | tee saida/log.txt
-          SP_B=1 $F $T saida/alinhado_desl.png $L 2>&1 | tee -a saida/log.txt
-          SP_A=1 SP_B=1 $F $T saida/desl.png $L 2>&1 | tee -a saida/log.txt
-          (SP_MEDIR=1 SP_B=1 SP_PERTO=9000 SP_TEXTURA=1 "SP Teste.app/Contents/MacOS/sp-teste" /tmp/mapa > saida/medir.txt 2>&1 & P=$!; sleep 60; screencapture -x saida/tela.png; sleep 60; kill $P 2>/dev/null; true)
+          $F $T saida/foto.png 640 9 1250 0.03 0.99 1.6 16.7 1400 788 1500 2>&1 | tee saida/log.txt
+          mkdir -p ~/Downloads/SaoPaulo_Shutoko_Paulista_v1.1.1; mv /tmp/mapa/content ~/Downloads/SaoPaulo_Shutoko_Paulista_v1.1.1/
+          (SP_MEDIR=1 "SP Teste.app/Contents/MacOS/sp-teste" > saida/medir.txt 2>&1 & P=$!; sleep 75; screencapture -x saida/tela.png; ps -o rss= -p $P; sleep 60; kill $P 2>/dev/null; true)
           cat saida/medir.txt
       - uses: actions/upload-artifact@v4
         if: always()
