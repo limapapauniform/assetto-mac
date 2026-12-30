@@ -5,7 +5,7 @@ pub const HDR:TextureFormat=TextureFormat::Rg11b10Ufloat; const DEP:TextureForma
 #[derive(Clone,Copy)] pub struct Cam{pub p:Vec3,pub f:Vec3,pub up:Vec3,pub fov:f32}
 #[derive(Clone,Copy,Default,Debug)] pub struct Stat{pub draws:u32,pub tris:u64,pub sdraws:u32,pub stris:u64}
 struct Targets{w:u32,h:u32,ow:u32,oh:u32,ms:TextureView,dep:TextureView,hdr:TextureView,mips:Vec<TextureView>,ao:TextureView}
-pub struct Renderer{pub d:Device,pub q:Queue,scene:Scene,gb:Buffer,g:BindGroup,cb:[(Buffer,BindGroup);3],pipes:[RenderPipeline;3],sky:RenderPipeline,shp:[RenderPipeline;2],shv:[TextureView;3],post_l:BindGroupLayout,pb:Buffer,down:RenderPipeline,up:RenderPipeline,fin:RenderPipeline,smp:Sampler,t:Option<Targets>,pub hour:f32,pub exposure:f32,g_sh:BindGroup,aop:RenderPipeline,aol:BindGroupLayout,white:TextureView,ad:Option<Adapter>,quadro:u64,velha:[(Mat4,Vec3);3]}
+pub struct Renderer{pub d:Device,pub q:Queue,scene:Scene,gb:Buffer,g:BindGroup,cb:[(Buffer,BindGroup);3],pipes:[RenderPipeline;3],sky:RenderPipeline,shp:[RenderPipeline;2],shv:[TextureView;3],post_l:BindGroupLayout,pb:Buffer,down:RenderPipeline,up:RenderPipeline,fin:RenderPipeline,smp:Sampler,t:Option<Targets>,pub hour:f32,pub exposure:f32,g_sh:BindGroup,aop:RenderPipeline,aol:BindGroupLayout,white:TextureView,ad:Option<Adapter>,quadro:u64,desl:bool,velha:[(Mat4,Vec3);3]}
 fn planes(m:Mat4)->[Vec4;5]{let r=[m.row(0),m.row(1),m.row(2),m.row(3)];[r[3]+r[0],r[3]-r[0],r[3]+r[1],r[3]-r[1],r[3]-r[2]].map(|p|p/p.truncate().length().max(1e-9))}
 fn inside(p:&[Vec4],c:Vec3,r:f32)->bool{p.iter().all(|p|p.truncate().dot(c)+p.w>-r)}
 pub fn device(inst:&Instance,surf:Option<&Surface>)->(Adapter,Device,Queue){
@@ -53,7 +53,7 @@ impl Renderer{
   let(down,up,fin)=(full(&pm,&pp,"vs","down",HDR,false,false),full(&pm,&pp,"vs","up",HDR,false,true),full(&pm,&pp,"vs","fin",out,false,false));
   let cs=d.create_sampler(&SamplerDescriptor{mag_filter:FilterMode::Linear,min_filter:FilterMode::Linear,..Default::default()});
   let pb=ub(size_of::<Po>()as u64); let _=&g_sh;
-  let mut r=Renderer{scene,gb,g,cb,pipes,sky,shp,shv,post_l,pb,down,up,fin,smp:cs,t:None,hour:16.6,exposure:1.0,d,q,g_sh,aop,aol,white,ad:None,quadro:0,velha:[(Mat4::IDENTITY,Vec3::ZERO);3]};r.t=None;r}
+  let mut r=Renderer{scene,gb,g,cb,pipes,sky,shp,shv,post_l,pb,down,up,fin,smp:cs,t:None,hour:16.6,exposure:1.0,d,q,g_sh,aop,aol,white,ad:None,quadro:0,desl:std::env::var_os("SP_B").is_some(),velha:[(Mat4::IDENTITY,Vec3::ZERO);3]};r.t=None;r}
  pub fn set_adapter(&mut self,a:Adapter){self.ad=Some(a)} pub fn adapter(&self)->&Adapter{self.ad.as_ref().unwrap()}
  pub fn scene(&self)->&Scene{&self.scene}
  fn targets(&mut self,ow:u32,oh:u32,scale:f32){let(w,h)=(((ow as f32*scale)as u32).max(8),((oh as f32*scale)as u32).max(8)); if self.t.as_ref().is_some_and(|t|(t.w,t.h,t.ow,t.oh)==(w,h,ow,oh)){return}
@@ -80,12 +80,12 @@ impl Renderer{
   for i in 0..3{if !nova[i]{continue} let pl=planes(casc[i]); let mut p=e.begin_render_pass(&RenderPassDescriptor{label:Some("sombra"),color_attachments:&[],depth_stencil_attachment:Some(RenderPassDepthStencilAttachment{view:&self.shv[i],depth_ops:Some(Operations{load:LoadOp::Clear(1.),store:StoreOp::Store}),stencil_ops:None}),..Default::default()});
    p.set_bind_group(0,&self.g_sh,&[]); p.set_bind_group(2,&self.cb[i].1,&[]); let(mut cg,mut cm,mut cp)=(!0,!0,!0);
    for m in &s.meshes{if !m.cast||!lod(m,1.)||m.r*2.<split[i]*[0.006,0.014,0.022][i]||!inside(&pl[..4],m.c-cam.p,m.r){continue}
-    let k=(m.pass==Pass::Test)as usize; if cp!=k{p.set_pipeline(&self.shp[k]);cp=k} if cg!=m.geo{let g=&s.geos[m.geo as usize];p.set_vertex_buffer(0,g.v.slice(..));p.set_index_buffer(g.i.slice(..),IndexFormat::Uint16);cg=m.geo} if cm!=m.mat{p.set_bind_group(1,&s.mats[m.mat as usize],&[]);cm=m.mat}
-    p.draw_indexed(m.first..m.first+m.count,m.base,0..1);st.sdraws+=1;st.stris+=m.count as u64/3}}
+    let k=(m.pass==Pass::Test)as usize; if cp!=k{p.set_pipeline(&self.shp[k]);cp=k} if cg!=m.geo{let g=&s.geos[m.geo as usize];if !self.desl{p.set_vertex_buffer(0,g.v.slice(..));}p.set_index_buffer(g.i.slice(..),IndexFormat::Uint16);cg=m.geo} if cm!=m.mat{p.set_bind_group(1,&s.mats[m.mat as usize],&[]);cm=m.mat}
+    if self.desl{p.set_vertex_buffer(0,s.geos[m.geo as usize].v.slice(m.base as u64*28..));p.draw_indexed(m.first..m.first+m.count,0,0..1)}else{p.draw_indexed(m.first..m.first+m.count,m.base,0..1)};st.sdraws+=1;st.stris+=m.count as u64/3}}
   {let pl=planes(vp); let pxf=oh as f32/(cam.fov*0.5).tan(); let mut p=e.begin_render_pass(&RenderPassDescriptor{label:Some("cena"),color_attachments:&[Some(RenderPassColorAttachment{view:&t.ms,depth_slice:None,resolve_target:Some(&t.hdr),ops:Operations{load:LoadOp::Clear(Color::BLACK),store:StoreOp::Discard}})],depth_stencil_attachment:Some(RenderPassDepthStencilAttachment{view:&t.dep,depth_ops:Some(Operations{load:LoadOp::Clear(0.),store:StoreOp::Store}),stencil_ops:None}),..Default::default()});
    p.set_bind_group(0,&self.g,&[]); let mut blend=vec![]; let(mut cg,mut cm,mut cp)=(!0,!0,!0);
-   macro_rules! dr{($m:expr)=>{{let m:&Mesh=$m;let k=m.pass as usize; if cp!=k{p.set_pipeline(&self.pipes[k]);cp=k} if cg!=m.geo{let g=&s.geos[m.geo as usize];p.set_vertex_buffer(0,g.v.slice(..));p.set_index_buffer(g.i.slice(..),IndexFormat::Uint16);cg=m.geo} if cm!=m.mat{p.set_bind_group(1,&s.mats[m.mat as usize],&[]);cm=m.mat}
-    p.draw_indexed(m.first..m.first+m.count,m.base,0..1);st.draws+=1;st.tris+=m.count as u64/3}}}
+   macro_rules! dr{($m:expr)=>{{let m:&Mesh=$m;let k=m.pass as usize; if cp!=k{p.set_pipeline(&self.pipes[k]);cp=k} if cg!=m.geo{let g=&s.geos[m.geo as usize];if !self.desl{p.set_vertex_buffer(0,g.v.slice(..));}p.set_index_buffer(g.i.slice(..),IndexFormat::Uint16);cg=m.geo} if cm!=m.mat{p.set_bind_group(1,&s.mats[m.mat as usize],&[]);cm=m.mat}
+    if self.desl{p.set_vertex_buffer(0,s.geos[m.geo as usize].v.slice(m.base as u64*28..));p.draw_indexed(m.first..m.first+m.count,0,0..1)}else{p.draw_indexed(m.first..m.first+m.count,m.base,0..1)};st.draws+=1;st.tris+=m.count as u64/3}}}
    for m in &s.meshes{let c=m.c-cam.p; if !lod(m,1.)||!inside(&pl[..4],c,m.r)||m.r/c.length().max(1.)*pxf<1.5{continue} if m.pass==Pass::Blend{blend.push((c.length(),m));continue} dr!(m)}
    p.set_pipeline(&self.sky);p.draw(0..3,0..1);cp=!0; blend.sort_by(|a,b|b.0.total_cmp(&a.0)); for(_,m)in blend{dr!(m)}}
   let bg=|a:&TextureView,b:&TextureView,ao:&TextureView|self.d.create_bind_group(&BindGroupDescriptor{label:None,layout:&self.post_l,entries:&[BindGroupEntry{binding:0,resource:self.pb.as_entire_binding()},BindGroupEntry{binding:1,resource:BindingResource::Sampler(&self.smp)},BindGroupEntry{binding:2,resource:BindingResource::TextureView(a)},BindGroupEntry{binding:3,resource:BindingResource::TextureView(b)},BindGroupEntry{binding:4,resource:BindingResource::TextureView(ao)}]});

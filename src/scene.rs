@@ -67,6 +67,7 @@ pub fn load(d:&wgpu::Device,q:&wgpu::Queue,dir:&Path,near:Option<(Vec3,f32)>,ski
    let base=vs.len()as i32; let st=g.vertex_stride as usize; let vo=g.vertex_offset as usize;
    for i in 0..g.vertex_count as usize{let b=&m[vo+i*st..vo+(i+1)*st];let f=|o:usize|f32::from_le_bytes(b[o*4..o*4+4].try_into().unwrap());
     vs.push(Vtx{p:[f(0),f(1),f(2)],n:snorm(vec3(f(3),f(4),f(5))),uv:[f(6),f(7)],t:snorm(vec3(f(8),f(9),f(10)))})}
+   if is.len()%2==1&&std::env::var_os("SP_A").is_none(){is.push(0)} // o Metal pede indices alinhados em 4 bytes
    let first=is.len()as u32; let io=g.index_offset as usize; is.extend(m[io..io+g.index_count as usize*2].chunks_exact(2).map(|c|u16::from_le_bytes([c[0],c[1]])));
    s.meshes.push(Mesh{c,r:g.bounding_radius,lod:(g.lod_in,g.lod_out),first,count:g.index_count,base,geo:s.geos.len()as u32,mat,pass,cast:g.cast_shadows&&pass!=Pass::Blend});
   }
